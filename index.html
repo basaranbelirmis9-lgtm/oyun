@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Zombie City Hunt 🧟‍♂️</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+      color: white;
+      position: relative;
+      height: 100vh;
+    }
+
+    /* Arka plan: şehir */
+    body::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      background: url('https://cdn.pixabay.com/photo/2016/11/29/04/17/city-1867565_1280.jpg') no-repeat center center fixed;
+      background-size: cover;
+      opacity: 0.6; /* hafif karartma */
+      z-index: 0;
+    }
+
+    #gameUI {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-size: 20px;
+      text-shadow: 1px 1px 4px black;
+      z-index: 2;
+    }
+
+    #energyBar {
+      width: 250px;
+      height: 15px;
+      background: red;
+      border: 2px solid white;
+      margin-top: 10px;
+    }
+    #energyFill {
+      height: 100%;
+      width: 100%;
+      background: lime;
+    }
+
+    #player {
+      position:absolute;
+      width: 80px;
+      transition: left 0.2s, top 0.2s;
+      z-index: 2;
+    }
+
+    .zombie {
+      position:absolute;
+      width: 80px;
+      transition: left 0.1s, top 0.1s;
+      z-index: 2;
+    }
+
+    .bullet {
+      position:absolute;
+      width: 20px;
+      height: 20px;
+      font-size: 20px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .explosion {
+      position:absolute;
+      font-size:50px;
+      animation: boom 0.6s forwards;
+      pointer-events:none;
+      z-index: 3;
+    }
+
+    @keyframes boom {
+      0%   { transform: scale(0); opacity:1;}
+      50%  { transform: scale(1.6); opacity:0.7;}
+      100% { transform: scale(2.2); opacity:0;}
+    }
+  </style>
+</head>
+<body>
+
+<div id="gameUI">
+  Time: <span id="time">0</span>s
+  <div id="energyBar"><div id="energyFill"></div></div>
+</div>
+
+<img id="player" src="player.png" alt="Player">
+
+<script>
+const player = document.getElementById("player");
+const energyFill = document.getElementById("energyFill");
+const timeDisplay = document.getElementById("time");
+
+let energy = 100;
+let speed  = 12;
+let gameTime = 0;
+
+player.style.left = (window.innerWidth/2 - 40) + "px";
+player.style.top  = (window.innerHeight/2 - 40) + "px";
+
+// Zaman sayacı
+setInterval(() => { gameTime++; timeDisplay.innerText = gameTime; }, 1000);
+
+// Tuş kontrol
+const keys = {};
+document.addEventListener("keydown", e => keys[e.code] = true);
+document.addEventListener("keyup", e => keys[e.code] = false);
+
+function movePlayer() {
+  let x = player.offsetLeft;
+  let y = player.offsetTop;
+  if(keys["KeyW"] && y > 0) y -= speed;
+  if(keys["KeyS"] && y < window.innerHeight - 90) y += speed;
+  if(keys["KeyA"] && x > 0) x -= speed;
+  if(keys["KeyD"] && x < window.innerWidth - 90) x += speed;
+  player.style.left = x + "px";
+  player.style.top = y + "px";
+}
+
+// Enerji yenileme
+setInterval(() => {
+  if(energy < 100) { energy += 5; if(energy>100) energy=100; energyFill.style.width=energy+"%"; }
+}, 1000);
+
+// Patlama efekti
+function boomEffect() {
+  if(energy <= 0) return;
+  const boom = document.createElement("div");
+  boom.innerText = "💥";
+  boom.className = "explosion";
+  boom.style.left = (player.offsetLeft + 20) + "px";
+  boom.style.top  = (player.offsetTop - 10) + "px";
+  document.body.appendChild(boom);
+  setTimeout(() => boom.remove(), 600);
+  energy -= 15; if(energy<0) energy=0;
+  energyFill.style.width = energy+"%";
+}
+
+// Zombiler ve mermiler
+let zombies = [];
+let bullets = [];
+
+function spawnZombie(x, y) {
+  const z = document.createElement("img");
+  z.src = "zombie.png";
+  z.className = "zombie";
+  z.style.left = x + "px";
+  z.style.top = y + "px";
+  document.body.appendChild(z);
+  zombies.push(z);
+}
+
+// Başlangıç zombi
+spawnZombie(100, 100);
+
+// Sol tık ile ateş
+document.addEventListener("mousedown", () => {
+  const target = findClosestZombie();
+  if(!target) return;
+  const bullet = document.createElement("div");
+  bullet.className = "bullet";
+  bullet.innerText = "🔫";
+  bullet.style.left = (player.offsetLeft + 30) + "px";
+  bullet.style.top  = (player.offsetTop + 20) + "px";
+  document.body.appendChild(bullet);
+  bullets.push({el: bullet, target});
+});
+
+// En yakın zombiyi bul
+function findClosestZombie() {
+  if(zombies.length===0) return null;
+  let px = player.offsetLeft, py = player.offsetTop;
+  let closest = zombies[0];
+  let minDist = Math.hypot(px-closest.offsetLeft, py-closest.offsetTop);
+  for(const z of zombies) {
+    const dist = Math.hypot(px-z.offsetLeft, py-z.offsetTop);
+    if(dist<minDist){ minDist=dist; closest=z; }
+  }
+  return closest;
+}
+
+// Zombi hareketi
+function moveZombies() {
+  for(const z of zombies){
+    const px = player.offsetLeft, py = player.offsetTop;
+    const zx = z.offsetLeft, zy = z.offsetTop;
+    const dx = px - zx, dy = py - zy;
+    const dist = Math.hypot(dx, dy);
+    if(dist>0){
+      z.style.left = (zx + dx/dist*1.5)+"px";
+      z.style.top  = (zy + dy/dist*1.5)+"px";
+    }
+    if(Math.abs(px-z.offsetLeft)<60 && Math.abs(py-z.offsetTop)<60){
+      alert("Game Over 😢\nTime: "+gameTime+"s");
+      location.reload();
+    }
+  }
+}
+
+// Mermi hareketi
+function moveBullets() {
+  for(let i=bullets.length-1;i>=0;i--){
+    const b = bullets[i];
+    if(!b.target) continue;
+    const bx = b.el.offsetLeft, by = b.el.offsetTop;
+    const tx = b.target.offsetLeft, ty = b.target.offsetTop;
+    const dx = tx-bx, dy = ty-by;
+    const dist = Math.hypot(dx, dy);
+    if(dist<10){
+      spawnExplosion(tx, ty);
+      document.body.removeChild(b.target);
+      zombies.splice(zombies.indexOf(b.target),1);
+      document.body.removeChild(b.el);
+      bullets.splice(i,1);
+      // 3 yeni zombi
+      for(let j=0;j<3;j++){
+        spawnZombie(Math.random()*(window.innerWidth-80), Math.random()*(window.innerHeight-80));
+      }
+      continue;
+    }
+    b.el.style.left = (bx + dx/dist*6)+"px";
+    b.el.style.top  = (by + dy/dist*6)+"px";
+  }
+}
+
+// Patlama efekti spawn
+function spawnExplosion(x,y){
+  const boom = document.createElement("div");
+  boom.innerText = "💥";
+  boom.className = "explosion";
+  boom.style.left = x+"px";
+  boom.style.top  = y+"px";
+  document.body.appendChild(boom);
+  setTimeout(()=>boom.remove(),600);
+}
+
+// Oyun döngüsü
+function gameLoop(){
+  movePlayer();
+  moveZombies();
+  moveBullets();
+  requestAnimationFrame(gameLoop);
+}
+gameLoop();
+
+// Q tuşu patlama
+document.addEventListener("keydown", e=>{
+  if(e.code==="KeyQ") boomEffect();
+});
+
+</script>
+</body>
+</html>
